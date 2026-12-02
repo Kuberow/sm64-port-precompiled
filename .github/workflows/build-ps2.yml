@@ -11,10 +11,6 @@ on:
           - us
           - eu
           - jp
-      rom_url:
-        description: Private/direct download URL for your own dumped baserom
-        required: true
-        type: string
 
 permissions:
   contents: read
@@ -36,10 +32,14 @@ jobs:
 
       - name: Download user's own ROM dump
         env:
-          ROM_URL: ${{ inputs.rom_url }}
+          ROM_URL: ${{ secrets.SM64_ROM_URL }}
           VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
+          if [ -z "${ROM_URL}" ]; then
+            echo "::error::Add the SM64_ROM_URL repository Actions secret first."
+            exit 1
+          fi
           curl --fail --location --retry 3 --silent --show-error \
             "$ROM_URL" --output "baserom.${VERSION}.z64"
           test -s "baserom.${VERSION}.z64"
