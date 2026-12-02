@@ -1,0 +1,68 @@
+name: Build Super Mario 64 PS2
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: ROM region to build
+        required: true
+        type: choice
+        options:
+          - us
+          - eu
+          - jp
+      rom_url:
+        description: Private/direct download URL for your own dumped baserom (not a ROM hosting link)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ps2-build-${{ github.ref }}-${{ inputs.version }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build PS2 ELF (${{ inputs.version }})
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out PS2 branch and submodules
+        uses: actions/checkout@v4
+        with:
+          ref: ps2
+          submodules: recursive
+
+      - name: Download user's own ROM dump
+        env:
+          ROM_URL: ${{ inputs.rom_url }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --silent --show-error \
+            "$ROM_URL" --output "baserom.${VERSION}.z64"
+          test -s "baserom.${VERSION}.z64"
+
+      - name: Build PS2 toolchain container
+        run: docker build --pull -t sm64-ps2-builder .
+
+      - name: Compile PS2 executable
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            --volume "${GITHUB_WORKSPACE}:/sm64" \
+            --workdir /sm64 \
+            sm64-ps2-builder \
+            make --jobs="$(nproc)" "VERSION=${VERSION}"
+          test -s "build/${VERSION}_ps2/sm64.${VERSION}.f3dex2e.elf"
+
+      - name: Upload PS2 ELF
+        uses: actions/upload-artifact@v4
+        with:
+          name: sm64-ps2-${{ inputs.version }}
+          path: build/${{ inputs.version }}_ps2/*.elf
+          if-no-files-found: error
+          retention-days: 30
